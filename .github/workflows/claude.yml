@@ -1,0 +1,59 @@
+# Claude Code GitHub Actions — responde a menções @claude em Issues e PRs.
+# Regras do projeto: ver CLAUDE.md na raiz.
+name: Claude Code
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened]
+
+# Uma execução por Issue/PR de cada vez (as seguintes esperam na fila).
+concurrency:
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  claude:
+    # Só dispara quando:
+    #  1) o texto menciona @claude, e
+    #  2) quem escreveu é um usuário autorizado (lista abaixo), e
+    #  3) quem escreveu não é um bot (evita ciclos entre agentes).
+    if: |
+      (
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
+          contains(fromJSON('["cometki"]'), github.event.comment.user.login) && github.event.comment.user.type != 'Bot') ||
+        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') &&
+          contains(fromJSON('["cometki"]'), github.event.comment.user.login) && github.event.comment.user.type != 'Bot') ||
+        (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') &&
+          contains(fromJSON('["cometki"]'), github.event.review.user.login) && github.event.review.user.type != 'Bot') ||
+        (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+          contains(fromJSON('["cometki"]'), github.event.issue.user.login) && github.event.issue.user.type != 'Bot')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # criar branches de trabalho (nunca main — ver regra de proteção)
+      pull-requests: write   # abrir PRs para revisão
+      issues: write          # responder nas Issues
+      id-token: write        # autenticação do app do Claude
+      actions: read          # ler resultados de verificações
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Claude Code
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Autenticação pela assinatura Claude (segredo do repositório, nunca no código).
+          # Para usar uma chave da API em vez disso, troque a linha abaixo por:
+          #   anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Limita o trabalho por execução (custo e segurança).
+          claude_args: "--max-turns 30"
