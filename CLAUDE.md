@@ -10,10 +10,15 @@ O Fio ("da semana à vida") é um app de acompanhamento de mentoria e desenvolvi
 - **ChatGPT**: coordenação, metodologia e revisão. Escreve nas Issues pela conta do Juliano.
 - **Claude Code**: implementação e testes.
 
+## Dois modos de trabalho
+
+- **Discussão** (automático): qualquer menção `@claude` da conta autorizada abre este modo. Nele, o Claude **só lê o código e comenta**. As ferramentas de edição ficam bloqueadas e o token do workflow é só de leitura, então não há como alterar arquivos, criar branches, fazer commits ou abrir PRs. É aqui que entram análises, planos e respostas a perguntas.
+- **Implementação** (manual): só roda quando o **Juliano** inicia o workflow pela aba **Actions → Claude Code → Run workflow**, informando o número da Issue, **e** aprova a execução no ambiente protegido **`implementacao`**. Uma frase escrita numa Issue **não** autoriza implementação, porque a conta `cometki` também é usada pelo ChatGPT.
+
 ## Fluxo
 
 1. **Uma Issue por etapa do projeto.** O corpo da Issue traz a decisão aprovada e o escopo. As discussões ficam nos comentários.
-2. **Antes de implementar,** confira a decisão contra o código e responda com o plano: o que já existe, o que muda e como vai ser testado. **Só implemente quando a aprovação explícita do Juliano estiver registrada na Issue,** por exemplo "Aprovado — Juliano".
+2. **Antes de implementar,** confira a decisão contra o código e responda, no modo discussão, com o plano: o que já existe, o que muda e como vai ser testado. **A implementação só acontece no modo implementação,** iniciado e aprovado pelo Juliano no GitHub.
 3. **Implemente numa branch própria** (`etapa-N/descricao`) e abra um **PR** que referencie a Issue. O PR deve trazer o resumo das mudanças e o resultado dos testes.
 4. **Nunca faça merge nem deploy.** Não envie nada para `main`. O merge é sempre do Juliano, depois da revisão.
 5. **Dúvidas metodológicas** (o que medir, como nomear, regra de mentoria) não são decididas por você. Abra um comentário começando por **"Pergunta para o ChatGPT:"**, explique as opções e **pare** até haver resposta. O ChatGPT consulta o Juliano quando necessário.
