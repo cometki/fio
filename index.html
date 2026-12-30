@@ -96,7 +96,7 @@ h1{font-size:28px;line-height:1.1;margin:0 0 4px;text-wrap:balance}h2{font-size:
  <div class="sec">O FIO INTEIRO</div><button data-v="mapa">⌘ Mapa</button>
  <div class="sec">MENTOR</div><button data-v="alunos">☰ Alunos</button>
  
- <div class="foot"><div class="ft" id="bkInfo"></div><div class="fb"><button id="exp">Exportar</button><button id="imp">Importar</button></div><input type="file" id="impFile" accept=".json,application/json" hidden></div>
+ <div class="foot"><div class="ft" id="bkInfo"></div><div class="fb"><button id="exp">Exportar</button><button id="imp">Importar</button><button id="snapR" hidden>Restaurar cópia</button></div><input type="file" id="impFile" accept=".json,application/json" hidden></div>
 </nav>
 <div>
 <style>
@@ -809,7 +809,7 @@ R.alunos=()=>{const STU=[{n:'Marina A.',t:'Ano de recomeçar',s:[['sr','sem chec
  <p class="sm mut">Prévia: os outros alunos são de exemplo. Esta visão ganha vida quando o Fio tiver vários alunos.</p>`};
 window.drawAll=()=>{BIRTH=+(data.life.birth||'1980').slice(0,4);document.querySelectorAll('#nav [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view));document.querySelectorAll('#noMode').forEach(b=>0);
  
- gid('bkInfo').textContent=S.lastExport?'Último backup: '+fmt(S.lastExport.slice(0,10)):'Nenhum backup ainda.';
+ {const sb=gid('snapR');if(sb)sb.hidden=!snapGet()}gid('bkInfo').textContent=S.lastExport?'Último backup: '+fmt(S.lastExport.slice(0,10)):'Nenhum backup ainda.';
  const noR=S.view==='alunos'||S.view==='mapa',r=gid('ruler');r.style.display=noR?'none':'';r.innerHTML=noR?'':ruler();gid('main').innerHTML=R[S.view]();tourPaint();save()};
 </script>
 
@@ -1039,7 +1039,38 @@ async function doExport(){const out={version:'fio-1',app:'Fio',exportedAt:new Da
  if(DL){try{await DL.save({filename:name,data:txt});done()}catch(e){toast(e&&e.code==='declined'?'Exportação cancelada.':e&&e.code==='rate_limited'?'Espere um instante e tente de novo.':'Não foi possível salvar o arquivo aqui.')}return}
  if(window.claude){toast('Exportar ainda está carregando. Tente de novo em instantes.');return}
  const b=new Blob([txt],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);done()}
-function doImport(file){const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result),d=j.data||j;if(!d||!Array.isArray(d.goals)||!Array.isArray(d.dreams))throw 0;const keep=j.fio?{...fioDefaults(),...j.fio}:S;S={...keep,data:d};fixData();data=S.data;save();drawAll();toast(j.fio?'Backup importado.':'Dados importados. Ações encadeadas e semanas foram mantidas.')}catch(e){toast('Não reconheci esse arquivo. Use um backup do Fio ou do Integra.')}};r.readAsText(file)}
+/* ===== importação segura: validar → prévia → snapshot → substituir ===== */
+const SNAPK=KEY+'_snap',TIPOS=[['evaluations','notas'],['dreams','sonhos'],['goals','metas'],['practices','ações'],['sessions','encontros'],['explorations','descobertas']];
+function validaBackup(txt){const R={ok:false,erros:[],avisos:[],d:null,fio:null,leg:false};let j;try{j=JSON.parse(txt)}catch(e){R.erros.push('O arquivo não é um JSON válido.');return R}
+ if(!j||typeof j!=='object'||Array.isArray(j)){R.erros.push('O conteúdo não tem a estrutura de um backup.');return R}
+ if(j.version!==undefined&&j.version!=='fio-1')R.erros.push('Versão de backup não suportada: '+esc(String(j.version).slice(0,20))+'.');
+ const d=j.data!==undefined?j.data:j;R.leg=j.data===undefined||!j.fio;
+ if(!d||typeof d!=='object'||Array.isArray(d)){R.erros.push('Não encontrei os dados no arquivo.');return R}
+ ['goals','dreams'].forEach(k=>{if(!Array.isArray(d[k]))R.erros.push('Falta a lista de '+(k==='goals'?'metas':'sonhos')+'.')});
+ TIPOS.concat([['life.exps','experiências']]).forEach(([k])=>{if(k.includes('.'))return;if(d[k]!==undefined&&!Array.isArray(d[k]))R.erros.push('A lista “'+k+'” está num formato inválido.');else if(Array.isArray(d[k])){const ruim=d[k].filter(x=>!x||typeof x!=='object'||Array.isArray(x)).length;if(ruim)R.erros.push(ruim+' registro(s) de “'+k+'” com formato inválido.');const ids=d[k].filter(x=>x&&x.id!=null).map(x=>String(x.id));if(new Set(ids).size!==ids.length)R.avisos.push('Há IDs repetidos em “'+k+'”.')}});
+ if(j.fio!==undefined&&(!j.fio||typeof j.fio!=='object'||Array.isArray(j.fio)))R.erros.push('As configurações do arquivo estão num formato inválido.');
+ if(d.next!==undefined&&(!d.next||typeof d.next!=='object'||(d.next.items!==undefined&&!Array.isArray(d.next.items))))R.erros.push('A pauta está num formato inválido.');
+ if(!R.erros.length){const ev=d.evaluations||[],badD=ev.filter(e=>!(typeof e.date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(e.date))).length,badS=ev.filter(e=>e.score===''||e.score==null||!isFinite(+e.score)||+e.score<0||+e.score>10).length;
+  if(badD)R.avisos.push(badD+' nota(s) sem data válida: ficam guardadas, mas não entram nas médias.');if(badS)R.avisos.push(badS+' nota(s) fora da escala 0–10: ficam guardadas, mas não entram nas médias.');
+  const ids=new Set(['goals','dreams'].flatMap(k=>d[k].map(x=>x&&String(x.id)))),orf=(d.practices||[]).filter(p=>[...(p.goalIds||[]),...(p.dreamIds||[])].some(i=>!ids.has(String(i)))).length;if(orf)R.avisos.push(orf+' ação(ões) ligada(s) a meta/sonho que não está no arquivo.');
+  const sid=new Set((d.sessions||[]).map(s=>s&&String(s.id))),osf=['evaluations','goals','practices','dreams','explorations'].reduce((n,k)=>n+(d[k]||[]).filter(x=>x&&x.sessionId&&!sid.has(String(x.sessionId))).length,0);if(osf)R.avisos.push(osf+' registro(s) apontam para um encontro que não está no arquivo.');
+  if(R.leg)R.avisos.push('Arquivo de formato antigo: os dados serão importados e as configurações atuais da tela mantidas.')}
+ if(!R.erros.length){R.ok=true;R.d=d;R.fio=j.fio||null}return R}
+const contaBk=d=>TIPOS.map(([k,n])=>[n,(d&&d[k]||[]).length]);
+function snapMake(){try{const raw=JSON.stringify({at:new Date().toISOString(),S});localStorage.setItem(SNAPK,raw);return localStorage.getItem(SNAPK)===raw}catch(e){return false}}
+function snapGet(){try{const o=JSON.parse(localStorage.getItem(SNAPK));return o&&o.S&&o.S.data?o:null}catch(e){return null}}
+function impPreview(txt,nome){if(STALE){staleWarn();return}const V=validaBackup(txt),ov=document.createElement('div');ov.className='ov';ov.style.zIndex=30;document.body.appendChild(ov);
+ const atual=contaBk(data),novo=V.ok?contaBk(V.d):[];
+ const tab=V.ok?`<table class="sm" style="width:100%;margin:8px 0;border-collapse:collapse"><tr class="mut"><td></td><td style="text-align:right">agora</td><td style="text-align:right">arquivo</td></tr>${atual.map((a,i)=>`<tr><td>${a[0]}</td><td style="text-align:right">${a[1]}</td><td style="text-align:right"><b>${novo[i][1]}</b></td></tr>`).join('')}</table>`:'';
+ ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="Importar backup"><h2 style="margin:0 0 6px">Importar backup</h2><p class="sm mut" style="margin:0 0 8px">${esc(nome||'arquivo')}</p>${V.ok?`<p style="margin:0 0 4px"><b>Isto substitui tudo o que está no Fio agora.</b></p><p class="sm" style="margin:0">Antes de trocar, o Fio guarda uma cópia dos dados atuais neste navegador, que pode ser restaurada.</p>${tab}`:`<p style="color:var(--dn);margin:0 0 6px"><b>Não dá para importar este arquivo.</b></p>`}${V.erros.map(e=>`<p class="sm" style="color:var(--dn);margin:2px 0">• ${e}</p>`).join('')}${V.avisos.map(e=>`<p class="sm" style="color:var(--warn);margin:2px 0">• ${esc(e)}</p>`).join('')}<p class="sm" id="impE" style="color:var(--dn);min-height:16px;margin:6px 0 0"></p><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px"><button class="btn" data-cl>Cancelar</button>${V.ok?'<button class="btn" id="impBk">Baixar backup atual</button><button class="btn p" id="impGo">Substituir os dados</button>':''}</div></div>`;
+ ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-cl]')){ov.remove();toast('Importação cancelada. Nada foi alterado.');return}
+  if(e.target.id==='impBk'){doExport();return}
+  if(e.target.id==='impGo'){const er=gid('impE');if(STALE||curRev()>REV){staleWarn();ov.remove();return}if(!snapMake()){er.textContent='Não foi possível guardar uma cópia dos dados atuais. Nada foi alterado. Baixe um backup e libere espaço no navegador.';return}
+   const antes=S;try{const keep=V.fio?{...fioDefaults(),...V.fio}:S;S={...keep,data:V.d};fixData();data=S.data;localStorage.setItem(KEY,JSON.stringify(S));REV++;localStorage.setItem(RK,String(REV))}catch(x){S=antes;data=S.data;er.textContent='Não consegui aplicar o arquivo. Nada foi alterado.';return}
+   ov.remove();drawAll();toast('Backup importado. Para voltar atrás, use “Restaurar cópia”.')}})}
+function doImport(file){const r=new FileReader();r.onload=()=>impPreview(String(r.result),file&&file.name);r.onerror=()=>toast('Não consegui ler o arquivo. Nada foi alterado.');r.readAsText(file)}
+function snapRestore(){const o=snapGet();if(!o){toast('Não há cópia guardada.');return}if(STALE){staleWarn();return}const ov=document.createElement('div');ov.className='ov';ov.style.zIndex=30;document.body.appendChild(ov);ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="Restaurar cópia"><h2 style="margin:0 0 6px">Restaurar cópia</h2><p class="sm" style="margin:0">Cópia de ${esc(fmt(o.at.slice(0,10)))} (${o.at.slice(11,16)}), guardada antes da última importação. Substitui os dados atuais.</p><table class="sm" style="margin:8px 0">${contaBk(o.S.data).map(a=>`<tr><td>${a[0]}</td><td style="text-align:right;padding-left:12px"><b>${a[1]}</b></td></tr>`).join('')}</table><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-cl>Cancelar</button><button class="btn p" id="snGo">Restaurar</button></div></div>`;
+ ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-cl]')){ov.remove();return}if(e.target.id==='snGo'){const antes=S;try{S=o.S;fixData();data=S.data;localStorage.setItem(KEY,JSON.stringify(S));REV++;localStorage.setItem(RK,String(REV));localStorage.removeItem(SNAPK)}catch(x){S=antes;data=S.data;toast('Não consegui restaurar. Nada foi alterado.');return}ov.remove();drawAll();toast('Cópia restaurada.')}})}
 </script>
 
 <script>
@@ -1079,7 +1110,7 @@ document.addEventListener('click',ev=>{
  if(ev.target.id==='drwBg'){drwExit();return}
  const t=ev.target.closest('button,tr.cl,rect[data-yr],[role=button][data-open],[data-elm]');if(!t||t.closest('.ov'))return;const d=t.dataset;
  if(t.id==='today'){setMonth(THIS_Y,THIS_M);if(S.view==='alunos')S.view='semana';drawAll();toast('De volta para hoje: '+wlab(mon(TODAY))+' de '+MN[THIS_M]+'.');return}
- if(t.id==='exp'){doExport();return}if(t.id==='editLife'){editLife();return}if(t.id==='imp'){gid('impFile').click();return}
+ if(t.id==='exp'){doExport();return}if(t.id==='snapR'){snapRestore();return}if(t.id==='editLife'){editLife();return}if(t.id==='imp'){gid('impFile').click();return}
  if(d.shift){shift(d.shift,+d.d);return}
  if(d.dyr){const y=+d.dyr;dpHide();setMonth(y,y===THIS_Y?THIS_M:0);go('ano');return}
  if(d.z){if(d.z==='vida'){const a=+d.a*10;let y=BIRTH+a+5;if(THIS_Y>=BIRTH+a&&THIS_Y<BIRTH+a+10)y=THIS_Y;dpHide();setMonth(y,y===THIS_Y?THIS_M:0);go('ano')}else if(d.z==='ano'){setMonth(S.y,+d.a);go('mes')}else if(d.z==='mes'){S.wk=d.a;go('semana')}else go('semana');return}
