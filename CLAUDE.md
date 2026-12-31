@@ -6,21 +6,23 @@ O Fio ("da semana à vida") é um app de acompanhamento de mentoria e desenvolvi
 
 ## Fluxo de desenvolvimento local
 
-O desenvolvimento acontece na conversa com o Claude. O Juliano executa o Git na máquina dele, no **PowerShell**. A automação pelo GitHub (Issues, workflows do Claude, mensagens entre agentes) **não** é usada.
+O desenvolvimento acontece na conversa com o Claude, na pasta local do Juliano. A automação pelo GitHub (Issues, workflows do Claude, mensagens entre agentes) **não** é usada.
 
-1. **Comandos Git sempre em blocos copy/paste compatíveis com o PowerShell,** para o Juliano rodar manualmente.
-2. **Antes de cada novo conjunto de alterações,** confira com ele a branch atual e se há alterações pendentes. Gere os comandos para criar uma branch nova a partir da versão-base correta, por exemplo `git status`, `git switch <base>`, `git pull`, `git switch -c <nova-branch>`.
-3. **Todas as alterações e todos os testes são feitos localmente.** Várias correções podem ir na mesma branch até o Juliano ficar satisfeito.
-4. **Ao terminar a tarefa,** gere um bloco copy/paste com os comandos de commit e push da branch, **sem executá-los**.
-5. **Gere o link direto para criar o Pull Request:** `https://github.com/cometki/fio/compare/main...<branch>?expand=1`.
-6. **Entregue o título do PR e um bloco Markdown pronto para colar,** com:
-   - resumo das alterações;
-   - correções realizadas;
-   - testes executados;
-   - limitações, se houver.
-7. **Nunca faça push, merge nem publicação automaticamente.** Essas operações são do Juliano.
-8. **Nunca inclua nos commits** dados pessoais, backups, credenciais ou informações financeiras.
-9. **Comunicação objetiva,** sem burocracia nem etapas de aprovação desnecessárias durante o desenvolvimento local.
+**O Claude pode fazer sem pedir:** criar branches locais, executar verificações, editar arquivos e realizar testes.
+
+**O Claude só faz depois da aprovação do Juliano:** commits locais.
+
+**Só o Juliano faz:** push, publicação e merge. O Claude nunca executa essas operações.
+
+1. **Antes de começar a editar,** confira a branch atual e se há alterações pendentes.
+2. **Agrupe as melhorias na mesma branch de desenvolvimento.** Não crie uma branch nova para cada pequeno ajuste.
+3. **Todas as alterações e todos os testes são feitos localmente.** Ao terminar um ajuste, informe em poucas linhas o que mudou, o que foi testado e as limitações, se houver.
+4. **Somente quando o Juliano considerar a versão pronta,** entregue:
+   - os comandos de envio ao GitHub, em bloco copy/paste compatível com o **PowerShell**, para ele executar;
+   - o link direto para criar o Pull Request: `https://github.com/cometki/fio/compare/main...<branch>?expand=1`, ou o link do PR, se já existir;
+   - o título do PR e um bloco Markdown pronto para colar, com resumo das alterações, correções realizadas, testes executados e limitações, se houver.
+5. **Nunca inclua nos commits** dados pessoais, backups, credenciais ou informações financeiras.
+6. **Comunicação objetiva,** sem burocracia nem etapas de aprovação desnecessárias durante o desenvolvimento local.
 
 ## Segurança e privacidade
 
@@ -39,7 +41,9 @@ O desenvolvimento acontece na conversa com o Claude. O Juliano executa o Git na 
   - registros guardados ficam recolhidos e abrem com um clique;
   - datas em DD/MM/AA, com calendário.
 - **Encontro:** é uma camada de acompanhamento sobre as páginas do Fio, e não as duplica. Tudo o que for salvo durante um encontro ativo fica ligado a ele pelo ID da sessão, e nunca pela data.
-- **Versão:** aumente o número da versão (`vX.YY`) em cada entrega.
+- **Versão:** o número aparece no título da aba e no menu (`index.html`), sempre igual nos dois.
+  - **A cada ajuste local** entregue ao Juliano para testar, aumente o número final: `v2.041`, `v2.042`… (depois de `v2.049`, `v2.0410`).
+  - **A cada versão publicada no GitHub,** o número principal avança: a publicação da série `v2.04x` sai como `v2.05`, e os ajustes seguintes são `v2.051`, `v2.052`…
 - **Testes obrigatórios antes de entregar:**
   - abrir o app vazio e navegar por todas as telas (Semana, Mês, Ano, Vida, Mapa) sem erros no console;
   - testar no computador (1400 px) e no celular (420 px);
